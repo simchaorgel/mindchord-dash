@@ -3,6 +3,7 @@
 🔗 https://dash.mindchord.net
 
 The provider dashboard for the Mindchord app. Providers use it to manage clients, set protocols, review sessions, and administer the organization.
+This repo was split from the `mindchord-website` repo so the full history can be found there.
 
 ## Links
 
