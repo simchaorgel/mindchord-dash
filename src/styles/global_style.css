@@ -574,25 +574,23 @@ html.small-screen:not(.forced-desktop) .mobile-notice {
    direction out beside it — encoding the same thing twice. The arrow does
    it once, and carries the word for screen readers. */
 .bandlist {
-    display: inline-grid; grid-template-columns: 74px 12px 52px;
+    display: inline-grid; grid-template-columns: 74px 12px;
     gap: 6px 16px; align-items: baseline;
 }
 .band { display: contents; }
 /* Centred in its own column — a grid item stretches and the glyph then sits
-   at the column's left edge, which put the arrow off-centre between the
-   range and the threshold. */
+   at the column's left edge, which put the arrow off-centre. */
 .band .ar {
     font-size: 12px; font-weight: 600; line-height: 1;
     color: var(--text-muted); text-align: center;
 }
 .band.reward .ar { color: var(--ok); }
 .band.punish .ar { color: var(--danger); }
-.band .z { text-align: right; }
 
 /* ── Protocol editor — sectioned body + band mini-table ─────────────────────
    The body reads as a sequence of hairline-divided sections, each led by a
    meta-label. Bands are an aligned mini-table: the field labels live once in a
-   column header rather than repeating on every row, so 1–2 bands stay tidy and
+   column header rather than repeating on every row, so 1–3 bands stay tidy and
    line up instead of crowding a single flex strip. */
 .pf-help { margin: 10px 0 12px; font-size: 12.5px; color: var(--text-muted); }
 
@@ -620,10 +618,11 @@ html.small-screen:not(.forced-desktop) .mobile-notice {
 .step.is-on .n { background: var(--accent); color: #fff; }
 .step:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--accent); border-radius: 4px; }
 
-/* Sized to the tallest panel — Bands carrying two rows — so the dialog holds
-   one height across every step instead of resizing as you move between them.
+/* Sized to the tallest panel — Bands carrying three rows plus the target
+   rate — so the dialog holds one height across every step instead of
+   resizing as you move between them.
    If a panel grows past this, raise it rather than letting the dialog jump. */
-.pf-panels { min-height: 264px; }
+.pf-panels { min-height: 400px; }
 
 /* Styled to match .pmeta on the protocol card — the same data, so reading it
    and editing it should look like the same table. No panel box, no fill: a
@@ -645,7 +644,7 @@ html.small-screen:not(.forced-desktop) .mobile-notice {
    letting them share the leftover width just made a small table look big. */
 .pf-band-head, .pf-band {
     display: grid; align-items: center; gap: 0;
-    grid-template-columns: 90px 102px 194px 102px 40px;
+    grid-template-columns: 90px 102px 194px 40px;
 }
 /* Padding rather than grid gap, so a divider can sit in the gutter instead of
    hard against the next cell. First and last are flush, and no rule is drawn

@@ -37,11 +37,18 @@ const FORMAT = 2;
 
 const ISSUED_BY = 'Mindchord';
 const MAX_BAND_HZ = 45;
+const MAX_BANDS = 3;
 const DIRECTIONS = ['reward', 'punish'];
 
-// The canonical default when a clinician leaves Z blank. Must agree with the
-// protocol editor in src/client.njk and with the desktop app.
+// The console no longer writes threshold_z (the current app ignores it), but
+// older app builds still read it from the licence. Bands without one get this
+// value, which must agree with what those builds expect.
 const DEFAULT_THRESHOLD_Z = 0;
+
+// Range the protocol editor allows for target_rate, as fractions. Same bounds
+// as the database check constraint.
+const MIN_TARGET_RATE = 0.3;
+const MAX_TARGET_RATE = 0.95;
 
 function json(statusCode, body) {
     return { statusCode, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
@@ -102,8 +109,8 @@ function isoUtc(d) {
 // it's better to fail here than to ship a protocol the app interprets oddly.
 function normaliseProtocol(row) {
     const bands = Array.isArray(row.bands) ? row.bands : null;
-    if (!bands || bands.length < 1 || bands.length > 2) {
-        return { error: `“${row.name}” must have one or two bands.` };
+    if (!bands || bands.length < 1 || bands.length > MAX_BANDS) {
+        return { error: `“${row.name}” must have between one and ${MAX_BANDS} bands.` };
     }
 
     const outBands = [];
@@ -130,6 +137,16 @@ function normaliseProtocol(row) {
         return { error: `“${row.name}” has no valid duration.` };
     }
 
+    // null means the app's default. The column is `real`, so round to whole
+    // percent — otherwise 0.7 arrives as 0.699999988 and ships that way.
+    let targetRate = null;
+    if (row.target_rate != null) {
+        targetRate = Math.round(Number(row.target_rate) * 100) / 100;
+        if (!(targetRate >= MIN_TARGET_RATE && targetRate <= MAX_TARGET_RATE)) {
+            return { error: `“${row.name}” has a target reward rate outside ${MIN_TARGET_RATE * 100}–${MAX_TARGET_RATE * 100}%.` };
+        }
+    }
+
     return {
         protocol: {
             id: row.id,
@@ -140,6 +157,7 @@ function normaliseProtocol(row) {
             channels: row.channels ?? null,
             duration_seconds: duration,
             calibration_seconds: row.calibration_seconds ?? null,
+            target_rate: targetRate,
         },
     };
 }
@@ -314,7 +332,7 @@ exports.handler = async (event) => {
     //    must not ship in a new licence.
     const { data: rows, error: protoErr } = await admin
         .from('assigned_sessions')
-        .select('id, name, description, bands, channels, duration_seconds, calibration_seconds')
+        .select('id, name, description, bands, channels, duration_seconds, calibration_seconds, target_rate')
         .eq('client_id', clientId)
         .is('archived_at', null)
         .order('created_at', { ascending: true });

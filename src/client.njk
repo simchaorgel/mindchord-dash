@@ -307,7 +307,7 @@ nav: clients
 <!-- ── Protocol editor (New / Edit) ────────────────────────────────────────
      Channels are Muse headband sensors (AF7/AF8/TP9/TP10/AUX); aux_position
      is the 10-20 site the loose AUX electrode sits at, shown only when the
-     feedback channel is AUX. Bands are 1–2 frequency windows. -->
+     feedback channel is AUX. Bands are 1–3 frequency windows. -->
 <div id="protocol-modal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="protocol-title">
     <div class="scrim" data-close></div>
     <!-- Plain dialog, not .dialog-framed. Each step is short enough that the
@@ -349,7 +349,7 @@ nav: clients
             <!-- 2 · Bands — an aligned mini-table; labels live in the header. -->
             <section class="pf-panel" role="tabpanel" hidden>
                 <div class="flex items-center justify-between">
-                    <p class="pf-help !m-0">Reward or inhibit one or two frequency windows. Leave Z blank to default to 0.</p>
+                    <p class="pf-help !m-0">Reward or inhibit up to three frequency windows.</p>
                     <button id="pf-add-band" type="button" class="btn btn-secondary btn-sm text-accent shrink-0">
                         <svg viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4"><path d="M11 11V5a1 1 0 1 1 2 0v6h6a1 1 0 1 1 0 2h-6v6a1 1 0 1 1-2 0v-6H5a1 1 0 1 1 0-2h6Z"/></svg>
                         Add band
@@ -360,10 +360,17 @@ nav: clients
                         <span>Low Hz</span>
                         <span>High Hz</span>
                         <span>Direction</span>
-                        <span>Z</span>
                         <span></span>
                     </div>
                     <div id="pf-bands"></div>
+                </div>
+                <div class="field block mt-7">
+                    <span class="label">Target reward rate</span>
+                    <div class="flex items-center gap-2.5">
+                        <input id="pf-target" class="input tnum w-20" type="number" min="30" max="95" step="1" placeholder="70" aria-label="Target reward rate (percent)">
+                        <span class="text-body text-muted">%</span>
+                    </div>
+                    <p class="pf-help !mt-3 !mb-0">The share of the session the client should spend earning reward. Calibration places the band thresholds to match.</p>
                 </div>
             </section>
 
@@ -402,12 +409,12 @@ nav: clients
                     <div class="field block">
                         <span class="label">Calibration</span>
                         <div class="flex items-center gap-2.5">
-                            <input id="pf-calibration" class="input tnum w-20" type="number" min="0" max="600" step="5" placeholder="—" aria-label="Calibration (seconds)">
+                            <input id="pf-calibration" class="input tnum w-20" type="number" min="0" max="600" step="5" placeholder="45" aria-label="Calibration (seconds)">
                             <span class="text-body text-muted">sec</span>
                         </div>
                         <!-- Sits under the field it describes, not at the top of
                              the panel where it explained something not yet seen. -->
-                        <p class="pf-help !mt-5">The quiet baseline recorded before training starts. Leave blank to use the app’s default.</p>
+                        <p class="pf-help !mt-5">The quiet baseline recorded before training starts. 45 seconds or more gives the app enough data to set thresholds well. Leave blank to use the app’s default.</p>
                     </div>
                 </div>
             </section>
@@ -478,11 +485,20 @@ nav: clients
     // un-recallable — so the editor refuses it and so does the mint endpoint.
     const MAX_BAND_HZ = 45;
 
-    // The canonical value when a clinician leaves Z blank. This number is also
-    // hard-coded in netlify/functions/mint-licence.js and in the desktop app —
-    // it must be the same in all three, or a protocol means different things
-    // online and offline.
-    const DEFAULT_THRESHOLD_Z = 0;
+    // Most bands a protocol may carry. mint-licence.js enforces the same cap.
+    const MAX_BANDS = 3;
+
+    // Target reward rate, edited as a whole percentage and stored as a
+    // fraction (70 → 0.7). Null in the database means the app's default,
+    // which is DEFAULT_TARGET_PCT — the editor fills it in rather than leaving
+    // it blank, so the clinician sees the value that will actually apply.
+    const MIN_TARGET_PCT = 30;
+    const MAX_TARGET_PCT = 95;
+    const DEFAULT_TARGET_PCT = 70;
+
+    // Suggested calibration for a new protocol. Shorter baselines give the app
+    // too little data to place thresholds reliably.
+    const SUGGESTED_CALIBRATION_S = 45;
 </script>
 <script>
     // ── Machine codes ───────────────────────────────────────────────────────
@@ -862,7 +878,7 @@ nav: clients
         const [protocolsRes, countsMap] = await Promise.all([
             window.consoleAuth.sb
                 .from('assigned_sessions')
-                .select('id, name, description, bands, channels, duration_seconds, calibration_seconds, created_at')
+                .select('id, name, description, bands, channels, duration_seconds, calibration_seconds, target_rate, created_at')
                 .eq('client_id', clientId)
                 .is('archived_at', null)
                 .order('created_at', { ascending: false }),
@@ -1025,11 +1041,15 @@ nav: clients
         function autoGrow() { descEl.style.height = 'auto'; descEl.style.height = descEl.scrollHeight + 'px'; }
         descEl.addEventListener('input', autoGrow);
 
-        // ── Bands: 1–2 rows of {lo, hi, direction, threshold_z} ──────────
+        // ── Bands: 1–3 rows of {lo, hi, direction} ───────────────────────
         function bandRow(band = {}) {
             const dir = (band.direction || 'reward').toLowerCase();
             const row = document.createElement('div');
             row.className = 'pf-band';
+            // threshold_z is no longer edited or written for new bands, but
+            // older app builds still read it — so a band loaded from an
+            // existing protocol carries its value through a save untouched.
+            if (typeof band.threshold_z === 'number') row.dataset.thresholdZ = String(band.threshold_z);
             // Each cell is wrapped so the column dividers can sit in a padded
             // gutter — padding on a bare <input> would shrink the input itself.
             row.innerHTML = `
@@ -1042,7 +1062,6 @@ nav: clients
                         <button type="button" data-dir="punish" class="${dir === 'punish' ? 'is-on' : ''}" aria-pressed="${dir === 'punish'}"><span class="ar">↓</span>Inhibit</button>
                     </div>
                 </div>
-                <div><input class="input input-sm tnum" type="number" step="0.01" data-band="threshold_z" value="${band.threshold_z ?? ''}" aria-label="Threshold Z (blank defaults to 0)"></div>
                 <div><button type="button" class="pf-band-remove" data-remove-band aria-label="Remove band" title="Remove band">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M6 6v14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V6"/></svg>
                 </button></div>`;
@@ -1062,12 +1081,11 @@ nav: clients
         }
 
         function syncBandAdd() {
-            // Cap at 2 bands.
             document.getElementById('pf-add-band').style.display =
-                bandsWrap.children.length >= 2 ? 'none' : '';
+                bandsWrap.children.length >= MAX_BANDS ? 'none' : '';
         }
         document.getElementById('pf-add-band').addEventListener('click', () => {
-            if (bandsWrap.children.length >= 2) return;
+            if (bandsWrap.children.length >= MAX_BANDS) return;
             bandsWrap.appendChild(bandRow());
             syncBandAdd();
         });
@@ -1085,8 +1103,10 @@ nav: clients
             if (protocol) {
                 document.getElementById('pf-name').value = protocol.name || '';
                 document.getElementById('pf-description').value = protocol.description || '';
-                const bands = Array.isArray(protocol.bands) ? protocol.bands.slice(0, 2) : [];
+                const bands = Array.isArray(protocol.bands) ? protocol.bands.slice(0, MAX_BANDS) : [];
                 bands.forEach(b => bandsWrap.appendChild(bandRow(b)));
+                document.getElementById('pf-target').value = protocol.target_rate != null
+                    ? Math.round(protocol.target_rate * 100) : DEFAULT_TARGET_PCT;
 
                 const ch = protocol.channels || {};
                 setFeedback(ch.feedback);
@@ -1102,7 +1122,8 @@ nav: clients
                 setFeedback('AF7');
                 document.getElementById('pf-duration').value = '';
                 document.getElementById('pf-duration-secs').value = '';
-                document.getElementById('pf-calibration').value = '';
+                document.getElementById('pf-calibration').value = SUGGESTED_CALIBRATION_S;
+                document.getElementById('pf-target').value = DEFAULT_TARGET_PCT;
             }
 
             if (bandsWrap.children.length === 0) bandsWrap.appendChild(bandRow());
@@ -1128,17 +1149,25 @@ nav: clients
             for (const row of bandsWrap.querySelectorAll('.pf-band')) {
                 const lo = row.querySelector('[data-band="lo"]').value;
                 const hi = row.querySelector('[data-band="hi"]').value;
-                const zRaw = row.querySelector('[data-band="threshold_z"]').value;
                 const direction = row.querySelector('[data-dir].is-on')?.dataset.dir || 'reward';
                 if (lo === '' || hi === '') return { error: 'Each band needs a low and high frequency.', step: STEP.BANDS };
                 if (+lo <= 0) return { error: 'Each band’s low frequency must be above 0 Hz.', step: STEP.BANDS };
                 if (+lo >= +hi) return { error: 'Each band’s low frequency must be below its high frequency.', step: STEP.BANDS };
                 if (+hi > MAX_BAND_HZ) return { error: `Each band’s high frequency must be ${MAX_BAND_HZ} Hz or below.`, step: STEP.BANDS };
-                // Always write a number — never null. The app and the licence
-                // minter both assume an explicit value.
-                bands.push({ lo: +lo, hi: +hi, direction, threshold_z: zRaw === '' ? DEFAULT_THRESHOLD_Z : +zRaw });
+                const band = { lo: +lo, hi: +hi, direction };
+                if (row.dataset.thresholdZ != null) band.threshold_z = +row.dataset.thresholdZ;
+                bands.push(band);
             }
             if (bands.length === 0) return { error: 'Add at least one band.', step: STEP.BANDS };
+
+            // Blank falls back to the default rather than null, so what's
+            // stored is always the rate the clinician saw.
+            const targetRaw = document.getElementById('pf-target').value;
+            const targetPct = targetRaw === '' ? DEFAULT_TARGET_PCT : +targetRaw;
+            if (!(targetPct >= MIN_TARGET_PCT && targetPct <= MAX_TARGET_PCT)) {
+                return { error: `Target reward rate must be between ${MIN_TARGET_PCT}% and ${MAX_TARGET_PCT}%.`, step: STEP.BANDS };
+            }
+            const target_rate = Math.round(targetPct) / 100;
 
             const feedback = getFeedback();
             const reference = [...referenceWrap.querySelectorAll('input:checked')].map(cb => cb.value);
@@ -1170,7 +1199,7 @@ nav: clients
             if (calRaw !== '' && +calRaw < 0) return { error: 'Calibration can’t be negative.', step: STEP.DURATION };
             const calibration_seconds = calRaw === '' ? null : Math.round(+calRaw);
 
-            return { payload: { name, description, bands, channels, duration_seconds, calibration_seconds } };
+            return { payload: { name, description, bands, channels, duration_seconds, calibration_seconds, target_rate } };
         }
 
         function setSaving(on) {
@@ -1179,7 +1208,8 @@ nav: clients
         }
 
         // Stable serialisation of the PARAMETERS only (bands / channels /
-        // duration) — the fields that change how a session is interpreted.
+        // duration / target rate) — the fields that change how a session is
+        // interpreted.
         // Name and description are excluded on purpose: they're labels, so
         // editing them must never spawn a new version.
         function paramsKey(p) {
@@ -1187,10 +1217,8 @@ nav: clients
                 bands: (p.bands || []).map(b => ({
                     lo: +b.lo, hi: +b.hi,
                     direction: (b.direction || 'reward').toLowerCase(),
-                    // Normalise legacy nulls to the canonical default, so opening
-                    // a pre-backfill protocol and saving it unchanged doesn't
-                    // read as a parameter change and spawn a pointless version.
-                    threshold_z: b.threshold_z == null ? DEFAULT_THRESHOLD_Z : +b.threshold_z,
+                    // threshold_z is left out: it's no longer editable, only
+                    // carried through, so it can't be what changed.
                 })),
                 channels: {
                     feedback: p.channels?.feedback ?? null,
@@ -1199,6 +1227,11 @@ nav: clients
                 },
                 duration_seconds: p.duration_seconds ?? null,
                 calibration_seconds: p.calibration_seconds ?? null,
+                // Whole percent, with null read as the default — a `real`
+                // column round-trips 0.7 imprecisely, and opening a pre-
+                // target-rate protocol and saving it unchanged mustn't read as
+                // a parameter change and spawn a pointless version.
+                target_pct: p.target_rate == null ? DEFAULT_TARGET_PCT : Math.round(p.target_rate * 100),
             });
         }
 
@@ -1462,7 +1495,7 @@ nav: clients
 
             const { data, error } = await window.consoleAuth.sb
                 .from('assigned_sessions')
-                .select('name, description, bands, channels, duration_seconds, calibration_seconds, archived_at, created_at')
+                .select('name, description, bands, channels, duration_seconds, calibration_seconds, target_rate, archived_at, created_at')
                 .eq('id', id)
                 .maybeSingle();
 
@@ -1530,15 +1563,12 @@ nav: clients
         // The arrow carries direction visually; aria-label carries it to screen
         // readers, which would otherwise announce "up arrow" or nothing.
         const dirLabel = dir ? dir.charAt(0).toUpperCase() + dir.slice(1) : 'No direction';
-        // Legacy rows may still hold null; show the same canonical default the
-        // editor writes and the app assumes.
-        const zVal = b.threshold_z == null ? DEFAULT_THRESHOLD_Z : +b.threshold_z;
-        // Exactly three cells, in .bandlist's column order — a fourth would
-        // silently start a new row.
+        // Exactly two cells, in .bandlist's column order — a third would
+        // silently start a new row. threshold_z isn't shown even where a
+        // legacy row still has one: the current app ignores it.
         return `<div class="band ${cls}">`
             + `<span>${b.lo}–${b.hi} Hz</span>`
             + `<span class="ar" role="img" aria-label="${escapeHtml(dirLabel)}">${arrow}</span>`
-            + `<span class="z">Z ${zVal.toFixed(2)}</span>`
             + `</div>`;
     }
 
@@ -1546,13 +1576,16 @@ nav: clients
     // row, so nothing needs a chip label to disambiguate it — the row header
     // does that job. Rows only appear when they have something to say.
     function renderProtocolMeta(p) {
-        const bands = Array.isArray(p.bands) ? p.bands.slice(0, 2) : [];
+        const bands = Array.isArray(p.bands) ? p.bands.slice(0, MAX_BANDS) : [];
         const ch = p.channels || {};
         const rows = [];
 
         rows.push(['Bands', bands.length
             ? `<div class="bandlist">${bands.map(renderBand).join('')}</div>`
             : '<span class="text-muted">—</span>']);
+
+        // Null means the app's default, which is the same number.
+        rows.push(['Target', `${p.target_rate != null ? Math.round(p.target_rate * 100) : DEFAULT_TARGET_PCT}%`]);
 
         const fb = ch.feedback || '—';
         rows.push(['Signal', escapeHtml(ch.aux_position
