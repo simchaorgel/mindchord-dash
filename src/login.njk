@@ -2,7 +2,22 @@
 layout: base.njk
 title: Mindchord Console | Sign in
 ---
-<a href="https://mindchord.net" class="absolute top-6 left-6 md:top-8 md:left-10 z-30 flex items-center gap-2.5">
+<style>
+    /* Fixed layer rather than a body background: `background-attachment: fixed`
+       is unreliable on iOS. Anchored top-left so the dark corner of the painting
+       stays behind the cream wordmark at every crop; the gradient backs it up. */
+    .login-bg {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        background:
+            linear-gradient(to bottom, rgba(28, 24, 20, 0.45), rgba(28, 24, 20, 0) 160px),
+            url('/media/login-bg.webp') left top / cover no-repeat #4A4A40;
+    }
+</style>
+<div class="login-bg" aria-hidden="true"></div>
+
+<a href="https://mindchord.net" class="absolute top-6 left-6 md:top-8 md:left-10 z-30 flex items-center gap-2.5 text-[#F5F0EB]">
     <img src="/media/favicon.png" alt="" class="h-8 md:h-9 w-auto object-contain">
     <span class="wordmark text-xl md:text-2xl">Mindchord</span>
 </a>
@@ -10,7 +25,7 @@ title: Mindchord Console | Sign in
 <!-- py-20 keeps the card clear of the absolutely-positioned wordmark above, and
      lets the page scroll to it in landscape instead of centring it off-screen. -->
 <main class="relative z-10 min-h-screen flex items-center justify-center px-4 sm:px-6 py-20 md:py-24">
-    <section class="w-full max-w-lg p-6 sm:p-8 md:p-10 bg-white border border-[#2C2825]/10 rounded-2xl shadow-sm">
+    <section class="w-full max-w-lg p-6 sm:p-8 md:p-10 bg-white border border-[#2C2825]/10 rounded-2xl shadow-xl">
         <div class="flex items-center justify-center gap-2.5 sm:gap-3">
             <img src="/media/favicon.png" alt="" class="h-7 sm:h-8 md:h-9 w-auto object-contain">
             <h2 class="wordmark text-xl sm:text-2xl md:text-[28px] tracking-tight">Mindchord Console</h2>
@@ -49,6 +64,8 @@ title: Mindchord Console | Sign in
                     <span data-btn-label>Send code</span>
                 </button>
             </div>
+
+            <p id="email-notice" class="wordmark mt-4 max-w-[440px] text-sm text-[#B85042] text-center hidden"></p>
         </form>
 
         <!-- Code verification screen — hidden until the email form is submitted -->
@@ -97,6 +114,26 @@ title: Mindchord Console | Sign in
     // If already signed in, skip straight to the dashboard.
     window.consoleAuth.redirectIfSignedIn();
 
+    // Shown when someone without a clinician account signs in — here, or on a
+    // gated page, which signs them out and sends them back with ?denied=1.
+    // Absolute: the marketing site is a different origin.
+    const SUPPORT_URL = 'https://mindchord.net/contact';
+    const emailNotice = document.getElementById('email-notice');
+    function showDeniedNotice() {
+        const link = document.createElement('a');
+        link.href = SUPPORT_URL;
+        link.className = 'underline';
+        link.textContent = 'support';
+        emailNotice.replaceChildren(
+            'The Mindchord Dashboard is currently for providers only. If you are looking for assistance please contact your provider or ',
+            link, '.');
+        emailNotice.classList.remove('hidden');
+    }
+    if (new URLSearchParams(location.search).has('denied')) {
+        showDeniedNotice();
+        history.replaceState(null, '', location.pathname);
+    }
+
     const emailForm = document.getElementById('email-form');
     const emailInput = document.getElementById('console-email');
     const codeScreen = document.getElementById('code-screen');
@@ -116,6 +153,7 @@ title: Mindchord Console | Sign in
     emailForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const email = emailInput.value.trim();
+        emailNotice.classList.add('hidden');
         const submitBtn = emailForm.querySelector('button[type="submit"]');
         const spinner = submitBtn.querySelector('[data-spinner]');
         const label = submitBtn.querySelector('[data-btn-label]');
@@ -172,11 +210,19 @@ title: Mindchord Console | Sign in
         if (token.length !== codeBoxes.length) return;
         clearCodeError();
         codeBoxes.forEach(b => { b.disabled = true; });
-        const { error } = await window.consoleAuth.verifyOtp(emailInput.value.trim(), token);
+        const { data, error } = await window.consoleAuth.verifyOtp(emailInput.value.trim(), token);
         if (error) {
             showCodeError('Invalid or expired code. Try again.');
             codeBoxes.forEach(b => { b.disabled = false; b.value = ''; });
             codeBoxes[0].focus();
+            return;
+        }
+        if (!(await window.consoleAuth.isClinician(data.session))) {
+            await window.consoleAuth.denyAccess();
+            codeBoxes.forEach(b => { b.disabled = false; b.value = ''; });
+            codeScreen.classList.add('hidden');
+            emailForm.classList.remove('hidden');
+            showDeniedNotice();
             return;
         }
         window.location.replace('/dashboard/');
