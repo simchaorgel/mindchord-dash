@@ -3,18 +3,30 @@ layout: base.njk
 title: Mindchord Console | Sign in
 ---
 <style>
-    /* Fixed layer rather than a body background: `background-attachment: fixed`
-       is unreliable on iOS. Centred vertically so wide screens show the middle of
-       the painting; anchored left so narrow ones keep its darker side behind the
-       cream wordmark. The gradient backs the wordmark up. */
+    /* The page is exactly as tall as the visible screen. 100vh on a phone ignores
+       the address bar, which left a little to scroll; dvh doesn't. */
+    html { background: #4A4A40; overscroll-behavior: none; }
+    body.page-bg { position: relative; min-height: 100vh; min-height: 100dvh; background: none; }
+
+    /* Absolute, not fixed, so when the page does scroll (landscape, or with the
+       keyboard up) the painting moves with the card rather than behind it.
+       Centred vertically so wide screens show the middle of the painting;
+       anchored left so narrow ones keep its darker side behind the cream
+       wordmark. The gradient backs the wordmark up. */
     .login-bg {
-        position: fixed;
+        position: absolute;
         inset: 0;
         z-index: 0;
         background:
             linear-gradient(to bottom, rgba(28, 24, 20, 0.45), rgba(28, 24, 20, 0) 160px),
             url('/media/login-bg.webp') left center / cover no-repeat #4A4A40;
     }
+
+    /* The sign-in card is a port of the desktop app's (templates/login.html
+       there): serif throughout, sans only where it opts in. */
+    /* The app's sans is the system font, not the console's Inter. */
+    .login-sans { font-family: ui-sans-serif, system-ui, sans-serif; }
+    .login-serif { font-family: 'TeX Gyre Pagella', Georgia, serif; }
 </style>
 <div class="login-bg" aria-hidden="true"></div>
 
@@ -23,150 +35,199 @@ title: Mindchord Console | Sign in
     <span class="wordmark text-xl md:text-2xl">Mindchord</span>
 </a>
 
-<!-- py-20 keeps the card clear of the absolutely-positioned wordmark above, and
-     lets the page scroll to it in landscape instead of centring it off-screen. -->
-<main class="relative z-10 min-h-screen flex items-center justify-center px-4 sm:px-6 py-20 md:py-24">
-    <section class="w-full max-w-lg p-6 sm:p-8 md:p-10 bg-white border border-[#2C2825]/10 rounded-2xl shadow-xl">
-        <div class="flex items-center justify-center gap-2.5 sm:gap-3">
-            <img src="/media/favicon.png" alt="" class="h-7 sm:h-8 md:h-9 w-auto object-contain">
-            <h2 class="wordmark text-xl sm:text-2xl md:text-[28px] tracking-tight">Mindchord Console</h2>
-        </div>
 
-        <!-- Email screen -->
-        <form id="email-form" class="mt-6 flex flex-col items-center" autocomplete="on">
-            <p class="wordmark max-w-[440px] text-center text-sm sm:text-base text-[#6B635A]">
+<!-- py keeps the card clear of the absolutely-positioned wordmark above, and lets
+     the page scroll to it in landscape instead of centring it off-screen. -->
+<div class="login-serif relative z-10 min-h-[100dvh] flex flex-col items-center justify-center px-4 py-20 text-[#2C2825]">
+    <main class="w-full sm:w-[546px] sm:mt-[-32px] flex flex-col items-center bg-[#F5F0EB]/[.65] backdrop-blur-md rounded-xl px-5 py-8 sm:px-12 sm:py-10">
+
+        <!-- Title -->
+        <h1 class="mb-2 text-[40px] leading-none sm:text-6xl sm:leading-none flex items-center gap-3 whitespace-nowrap">
+            <img src="/media/favicon.png" alt="" class="w-9 h-9 sm:w-12 sm:h-12">
+            Provider
+        </h1>
+
+        <!-- Email screen. novalidate: the button reports a bad address itself. -->
+        <form id="email-form" novalidate autocomplete="on" class="mt-4 w-full flex flex-col items-center">
+            <p class="max-w-[450px] text-center text-balance text-base text-[#6B635A] login-sans">
                 Please enter your email address to sign in
             </p>
 
             <!-- Two separate full pills stacked below sm, rejoined into the single
-                 left/right pill from sm up. -->
-            <div class="w-full max-w-[440px] mt-6 flex flex-col gap-3 sm:flex-row sm:gap-0">
-                <!-- The grow is sm-only on purpose: in the stacked column `flex-1`
-                     would apply to the main axis (height), overriding h-12 with a
-                     0 basis and letting the field collapse. min-w-0 is the row-mode
-                     counterpart — a flex item's auto min-width floors at min-content,
-                     which for an <input> comes from its default `size`, so without
-                     it the field refuses to shrink and pushes the button off. -->
+                 left/right pill from sm up. The input's grow is sm-only: in the
+                 stacked column it would apply to height and collapse the field. -->
+            <div class="w-full max-w-[450px] mt-6 flex flex-col gap-3 sm:flex-row sm:gap-0">
                 <input
                     id="console-email"
                     name="email"
                     type="email"
                     autocomplete="email"
-                    required
+                    aria-label="Email address"
                     placeholder="you@clinic.com"
-                    class="wordmark w-full sm:flex-1 min-w-0 h-12 px-5 bg-[#F5F0EB] rounded-full sm:rounded-r-none focus:outline-none">
+                    class="w-full sm:flex-1 min-w-0 h-12 px-5 bg-gradient-to-b from-[#F8F4EF] to-[#F0EAE3] rounded-full sm:rounded-r-none placeholder:text-[#2C2825]/50 focus:outline-none autofill:shadow-[inset_0_0_0_1000px_#F5F0EB] autofill:[-webkit-text-fill-color:#2C2825]">
                 <button
+                    id="send-code"
                     type="submit"
-                    class="wordmark relative isolate shrink-0 w-full sm:w-auto px-6 h-12 sm:min-w-[140px] flex items-center justify-center gap-2 text-[#F5F0EB] font-medium rounded-full sm:rounded-l-none ring-4 ring-transparent hover:ring-[#7A8F7E]/30 transition-all duration-200 disabled:opacity-90 disabled:cursor-not-allowed before:content-[''] before:absolute before:inset-0 before:-z-10 before:rounded-full sm:before:rounded-l-none before:bg-gradient-to-b before:from-[#869C8A] before:to-[#6A7F6E] before:transition-all before:duration-200 hover:before:brightness-90">
-                    <svg data-spinner class="hidden animate-spin w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                        <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4Z"></path>
-                    </svg>
-                    <span data-btn-label>Send code</span>
+                    class="cursor-default relative isolate text-[#F5F0EB] ring-4 ring-transparent hover:ring-[#4A5E4D]/30 transition-all duration-200 before:content-[''] before:absolute before:inset-0 before:-z-10 before:bg-gradient-to-b before:from-[#586D5B] before:to-[#3C4F3F] before:transition-all before:duration-200 hover:before:brightness-90 shrink-0 w-full sm:w-auto px-6 h-12 sm:min-w-[120px] flex items-center justify-center font-medium rounded-full sm:rounded-l-none before:rounded-full sm:before:rounded-l-none disabled:opacity-70 disabled:cursor-not-allowed">
+                    <span id="send-code-label">Send code</span>
+                    <img id="send-code-spinner" src="/media/icons/spinner.svg" alt="Sending" class="hidden w-5 h-5 animate-spin">
                 </button>
             </div>
-
-            <p id="email-notice" class="wordmark mt-4 max-w-[440px] text-sm text-[#B85042] text-center hidden"></p>
         </form>
 
         <!-- Code verification screen — hidden until the email form is submitted -->
-        <div id="code-screen" class="mt-6 hidden flex flex-col items-center">
-            <p class="wordmark max-w-[440px] text-center text-sm sm:text-base text-[#6B635A]">
+        <div id="code-screen" class="mt-4 w-full hidden">
+            <p class="max-w-[450px] mx-auto text-center text-base text-[#6B635A] break-words">
                 Enter the 6-digit code sent to <span id="code-email-display" class="text-[#2C2825]"></span>
             </p>
 
-            <!-- The boxes size themselves off the row rather than a fixed w-14:
-                 6×56px + gaps needs 376px, which overflows every phone. `flex-1
-                 min-w-0` lets them shrink to whatever fits, `aspect-square` keeps
-                 them square at any width, and max-w-[56px] holds the original
-                 desktop size once the row is wide enough. -->
-            <div id="code-form" class="mt-6 w-full max-w-[380px] flex justify-center gap-1.5 sm:gap-2">
-                <input data-code-box type="text" inputmode="numeric" maxlength="1" autocomplete="one-time-code"
-                    class="wordmark flex-1 min-w-0 max-w-[56px] aspect-square bg-[#F5F0EB] rounded-lg text-center text-xl sm:text-2xl focus:outline-none focus:ring-2 focus:ring-[#7A8F7E]">
-                <input data-code-box type="text" inputmode="numeric" maxlength="1"
-                    class="wordmark flex-1 min-w-0 max-w-[56px] aspect-square bg-[#F5F0EB] rounded-lg text-center text-xl sm:text-2xl focus:outline-none focus:ring-2 focus:ring-[#7A8F7E]">
-                <input data-code-box type="text" inputmode="numeric" maxlength="1"
-                    class="wordmark flex-1 min-w-0 max-w-[56px] aspect-square bg-[#F5F0EB] rounded-lg text-center text-xl sm:text-2xl focus:outline-none focus:ring-2 focus:ring-[#7A8F7E]">
-                <input data-code-box type="text" inputmode="numeric" maxlength="1"
-                    class="wordmark flex-1 min-w-0 max-w-[56px] aspect-square bg-[#F5F0EB] rounded-lg text-center text-xl sm:text-2xl focus:outline-none focus:ring-2 focus:ring-[#7A8F7E]">
-                <input data-code-box type="text" inputmode="numeric" maxlength="1"
-                    class="wordmark flex-1 min-w-0 max-w-[56px] aspect-square bg-[#F5F0EB] rounded-lg text-center text-xl sm:text-2xl focus:outline-none focus:ring-2 focus:ring-[#7A8F7E]">
-                <input data-code-box type="text" inputmode="numeric" maxlength="1"
-                    class="wordmark flex-1 min-w-0 max-w-[56px] aspect-square bg-[#F5F0EB] rounded-lg text-center text-xl sm:text-2xl focus:outline-none focus:ring-2 focus:ring-[#7A8F7E]">
+            <!-- Boxes are 56px like the app's, but shrink to fit a phone. -->
+            <div id="code-form" class="w-full max-w-[450px] mx-auto mt-6 flex justify-center gap-1.5 sm:gap-2">
+                <input data-code-box type="text" inputmode="numeric" maxlength="1" autocomplete="one-time-code" aria-label="Digit 1"
+                    class="flex-1 min-w-0 max-w-[56px] aspect-square bg-gradient-to-b from-[#FBF8F4] to-[#E8E0D6] border border-[#6B635A]/60 rounded-lg text-center text-2xl focus:outline-none focus:ring-2 focus:ring-[#4A5E4D]">
+                <input data-code-box type="text" inputmode="numeric" maxlength="1" aria-label="Digit 2"
+                    class="flex-1 min-w-0 max-w-[56px] aspect-square bg-gradient-to-b from-[#FBF8F4] to-[#E8E0D6] border border-[#6B635A]/60 rounded-lg text-center text-2xl focus:outline-none focus:ring-2 focus:ring-[#4A5E4D]">
+                <input data-code-box type="text" inputmode="numeric" maxlength="1" aria-label="Digit 3"
+                    class="flex-1 min-w-0 max-w-[56px] aspect-square bg-gradient-to-b from-[#FBF8F4] to-[#E8E0D6] border border-[#6B635A]/60 rounded-lg text-center text-2xl focus:outline-none focus:ring-2 focus:ring-[#4A5E4D]">
+                <input data-code-box type="text" inputmode="numeric" maxlength="1" aria-label="Digit 4"
+                    class="flex-1 min-w-0 max-w-[56px] aspect-square bg-gradient-to-b from-[#FBF8F4] to-[#E8E0D6] border border-[#6B635A]/60 rounded-lg text-center text-2xl focus:outline-none focus:ring-2 focus:ring-[#4A5E4D]">
+                <input data-code-box type="text" inputmode="numeric" maxlength="1" aria-label="Digit 5"
+                    class="flex-1 min-w-0 max-w-[56px] aspect-square bg-gradient-to-b from-[#FBF8F4] to-[#E8E0D6] border border-[#6B635A]/60 rounded-lg text-center text-2xl focus:outline-none focus:ring-2 focus:ring-[#4A5E4D]">
+                <input data-code-box type="text" inputmode="numeric" maxlength="1" aria-label="Digit 6"
+                    class="flex-1 min-w-0 max-w-[56px] aspect-square bg-gradient-to-b from-[#FBF8F4] to-[#E8E0D6] border border-[#6B635A]/60 rounded-lg text-center text-2xl focus:outline-none focus:ring-2 focus:ring-[#4A5E4D]">
             </div>
 
-            <!-- py-2 grows the tap targets from ~20px to a thumb-sized 36px; the
-                 margin drops to mt-3 so the added padding doesn't widen the gap. -->
-            <div class="mt-3 flex justify-center gap-10 sm:gap-16 text-sm text-[#6B635A] wordmark">
-                <button type="button" id="back-to-email" class="py-2 px-1 hover:text-[#2C2825] transition-colors">
+            <!-- py-2 grows the tap targets; the margins cancel it out visually. -->
+            <div class="mt-2 -mb-2 flex justify-center gap-10 sm:gap-24 text-sm text-[#6B635A]">
+                <button type="button" id="back-to-email" class="py-2 hover:text-[#2C2825] transition-colors">
                     ← Back
                 </button>
-                <button type="button" id="cant-sign-in" class="py-2 px-1 hover:text-[#2C2825] transition-colors">
+                <button type="button" id="cant-sign-in" class="py-2 hover:text-[#2C2825] transition-colors">
                     Can't sign in?
                 </button>
             </div>
-
-            <p id="code-error" class="wordmark mt-4 text-sm text-[#B85042] text-center hidden"></p>
         </div>
-    </section>
-</main>
+    </main>
+</div>
+
+<!-- Alert modal, also ported from the app. `inert` while closed, so its button
+     can't be tabbed to. -->
+<div id="alert-modal" inert role="dialog" aria-modal="true" aria-labelledby="alert-title"
+    class="fixed inset-0 bg-black/60 flex items-center justify-center z-50 opacity-0 pointer-events-none transition-opacity duration-200">
+    <div class="bg-[#EAE3DA] text-[#2C2825] rounded-md p-5 shadow-2xl max-w-sm w-full mx-4">
+        <div class="flex items-center gap-3 justify-between mb-4">
+            <img id="alert-icon" src="/media/icons/alert-info.svg" class="w-6 h-6 flex-shrink-0" alt="">
+            <h2 id="alert-title" class="login-serif text-xl font-semibold flex-1"></h2>
+        </div>
+        <div id="alert-content" class="login-sans"></div>
+        <div class="flex justify-end mt-6">
+            <button id="alert-close" type="button" class="relative isolate text-[#F5F0EB] ring-4 ring-transparent hover:ring-[#7A8F7E]/30 transition-all duration-200 before:content-[''] before:absolute before:inset-0 before:-z-10 before:bg-gradient-to-b before:from-[#869C8A] before:to-[#6A7F6E] before:transition-all before:duration-200 hover:before:brightness-90 px-6 py-2.5 rounded-full before:rounded-full active:scale-95 focus-visible:outline-none focus-visible:ring-[#7A8F7E]/50">
+                Ok
+            </button>
+        </div>
+    </div>
+</div>
 
 <script>
     // If already signed in, skip straight to the dashboard.
     window.consoleAuth.redirectIfSignedIn();
 
+    // ── Alert modal ──────────────────────────────────────────────────────
+    const alertModal = document.getElementById('alert-modal');
+    const alertClose = document.getElementById('alert-close');
+    let alertReturnFocus = null;
+
+    // `content` is a list of strings and nodes, never HTML.
+    function openAlert(title, content, type = 'info') {
+        document.getElementById('alert-title').textContent = title;
+        document.getElementById('alert-content').replaceChildren(...content);
+        document.getElementById('alert-icon').src = `/media/icons/alert-${type}.svg`;
+        alertReturnFocus = document.activeElement;
+        alertModal.inert = false;
+        alertModal.classList.remove('opacity-0', 'pointer-events-none');
+        alertClose.focus({ preventScroll: true });
+    }
+    function closeAlert() {
+        if (alertModal.inert) return;
+        alertModal.classList.add('opacity-0', 'pointer-events-none');
+        alertModal.inert = true;
+        alertReturnFocus?.focus();
+    }
+    alertClose.addEventListener('click', closeAlert);
+    alertModal.addEventListener('click', (e) => { if (e.target === alertModal) closeAlert(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAlert(); });
+
+    // Absolute: the marketing site is a different origin.
+    function supportLink(text) {
+        const link = document.createElement('a');
+        link.href = 'https://mindchord.net/contact';
+        link.className = 'text-[#C4704B] underline hover:text-[#B85042]';
+        link.textContent = text;
+        return link;
+    }
+    const alertCouldNotConnect = () => openAlert("Couldn't Connect",
+        ['Check your internet connection and try again. If this issue persists, please contact ', supportLink('Mindchord support'), '.'], 'error');
+    const alertRateLimited = () => openAlert('Too Many Attempts',
+        ['Please wait a minute and try again.'], 'warning');
+    const alertWrongEmail = (title, type) => openAlert(title,
+        ['Please make sure that you are using the email address that your account is registered under. If this issue persists, please contact ',
+            supportLink('Mindchord support'), '.'], type);
+
     // Shown when someone without a clinician account signs in — here, or on a
     // gated page, which signs them out and sends them back with ?denied=1.
-    // Absolute: the marketing site is a different origin.
-    const SUPPORT_URL = 'https://mindchord.net/contact';
-    const emailNotice = document.getElementById('email-notice');
-    function showDeniedNotice() {
-        const link = document.createElement('a');
-        link.href = SUPPORT_URL;
-        link.className = 'underline';
-        link.textContent = 'support';
-        emailNotice.replaceChildren(
-            'The Mindchord Dashboard is currently for providers only. If you are looking for assistance please contact your provider or ',
-            link, '.');
-        emailNotice.classList.remove('hidden');
-    }
+    const alertDenied = () => openAlert('Providers Only',
+        ['The Mindchord Dashboard is currently for providers only. If you are looking for assistance please contact your provider or ',
+            supportLink('support'), '.']);
     if (new URLSearchParams(location.search).has('denied')) {
-        showDeniedNotice();
+        alertDenied();
         history.replaceState(null, '', location.pathname);
     }
 
+    // 'rate_limited' | 'rejected' (the server said no) | 'unreachable'
+    function classifyError(error) {
+        if (error.status === 429) return 'rate_limited';
+        return error.status >= 400 && error.status < 500 ? 'rejected' : 'unreachable';
+    }
+
+    // ── Email screen ─────────────────────────────────────────────────────
     const emailForm = document.getElementById('email-form');
     const emailInput = document.getElementById('console-email');
+    const sendBtn = document.getElementById('send-code');
+    const sendLabel = document.getElementById('send-code-label');
+    const sendSpinner = document.getElementById('send-code-spinner');
     const codeScreen = document.getElementById('code-screen');
     const emailDisplay = document.getElementById('code-email-display');
     const codeBoxes = Array.from(document.querySelectorAll('[data-code-box]'));
-    const codeError = document.getElementById('code-error');
 
-    function showCodeError(msg) {
-        codeError.textContent = msg;
-        codeError.classList.remove('hidden');
+    function setEmailLoading(loading) {
+        emailInput.disabled = loading;
+        sendBtn.disabled = loading;
+        sendLabel.classList.toggle('hidden', loading);
+        sendSpinner.classList.toggle('hidden', !loading);
     }
-    function clearCodeError() {
-        codeError.classList.add('hidden');
-        codeError.textContent = '';
+
+    // Swap the button label for two seconds. The button sizes to its label, so
+    // it widens to fit and shrinks back.
+    let invalidEmailTimer = null;
+    function flashInvalidEmail() {
+        sendLabel.textContent = 'Invalid email!';
+        clearTimeout(invalidEmailTimer);
+        invalidEmailTimer = setTimeout(() => { sendLabel.textContent = 'Send code'; }, 2000);
     }
 
     emailForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const email = emailInput.value.trim();
-        emailNotice.classList.add('hidden');
-        const submitBtn = emailForm.querySelector('button[type="submit"]');
-        const spinner = submitBtn.querySelector('[data-spinner]');
-        const label = submitBtn.querySelector('[data-btn-label]');
-        submitBtn.disabled = true;
-        spinner.classList.remove('hidden');
-        label.textContent = 'Sending…';
-        const { error } = await window.consoleAuth.sendOtp(email);
-        submitBtn.disabled = false;
-        spinner.classList.add('hidden');
-        label.textContent = 'Send code';
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { flashInvalidEmail(); return; }
+
+        setEmailLoading(true);
+        const { error } = await window.consoleAuth.sendOtp(email).catch((error) => ({ error }));
+        setEmailLoading(false);
         if (error) {
-            alert(error.message || 'Could not send code. Check the email and try again.');
+            const reason = classifyError(error);
+            if (reason === 'rate_limited') alertRateLimited();
+            else if (reason === 'rejected') alertWrongEmail("Couldn't Send Code", 'error');
+            else alertCouldNotConnect();
             return;
         }
         emailDisplay.textContent = email;
@@ -175,17 +236,27 @@ title: Mindchord Console | Sign in
         codeBoxes[0].focus();
     });
 
-    document.getElementById('back-to-email').addEventListener('click', () => {
-        codeBoxes.forEach(b => { b.value = ''; });
+    // ── Code screen ──────────────────────────────────────────────────────
+    function resetCodeBoxes() {
+        codeBoxes.forEach(b => { b.disabled = false; b.value = ''; });
+    }
+    function showEmailScreen() {
+        resetCodeBoxes();
         codeScreen.classList.add('hidden');
         emailForm.classList.remove('hidden');
         emailInput.focus();
-    });
+    }
+    document.getElementById('back-to-email').addEventListener('click', showEmailScreen);
+    document.getElementById('cant-sign-in').addEventListener('click', () => alertWrongEmail("Can't Sign In", 'info'));
 
     codeBoxes.forEach((box, i) => {
         box.addEventListener('beforeinput', (e) => {
             if (e.data !== null && !/^\d$/.test(e.data)) e.preventDefault();
         });
+        // Select the digit on focus, so typing replaces it. The mouseup would
+        // otherwise drop a caret and undo the selection on click.
+        box.addEventListener('focus', () => box.select());
+        box.addEventListener('mouseup', (e) => e.preventDefault());
         box.addEventListener('input', () => {
             if (box.value && i < codeBoxes.length - 1) codeBoxes[i + 1].focus();
         });
@@ -197,8 +268,8 @@ title: Mindchord Console | Sign in
             const digits = (e.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, codeBoxes.length);
             if (!digits) return;
             digits.split('').forEach((d, j) => { codeBoxes[j].value = d; });
-            codeBoxes[Math.min(digits.length, codeBoxes.length - 1)].focus();
             if (digits.length === codeBoxes.length) verifyCode();
+            else codeBoxes[digits.length].focus();
         });
     });
 
@@ -209,21 +280,26 @@ title: Mindchord Console | Sign in
     async function verifyCode() {
         const token = codeBoxes.map(b => b.value).join('');
         if (token.length !== codeBoxes.length) return;
-        clearCodeError();
+        // Drop the select-on-focus highlight while verifying.
+        codeBoxes.forEach(b => b.setSelectionRange(b.value.length, b.value.length));
+        document.activeElement?.blur();
         codeBoxes.forEach(b => { b.disabled = true; });
-        const { data, error } = await window.consoleAuth.verifyOtp(emailInput.value.trim(), token);
+
+        const { data, error } = await window.consoleAuth.verifyOtp(emailInput.value.trim(), token).catch((error) => ({ error }));
         if (error) {
-            showCodeError('Invalid or expired code. Try again.');
-            codeBoxes.forEach(b => { b.disabled = false; b.value = ''; });
+            // Focus before the alert opens: it hands focus back on close.
+            resetCodeBoxes();
             codeBoxes[0].focus();
+            const reason = classifyError(error);
+            if (reason === 'rate_limited') alertRateLimited();
+            else if (reason === 'rejected') openAlert('Invalid Code', ['This code is invalid or may have expired. Please try again.'], 'warning');
+            else alertCouldNotConnect();
             return;
         }
         if (!(await window.consoleAuth.isClinician(data.session))) {
             await window.consoleAuth.denyAccess();
-            codeBoxes.forEach(b => { b.disabled = false; b.value = ''; });
-            codeScreen.classList.add('hidden');
-            emailForm.classList.remove('hidden');
-            showDeniedNotice();
+            showEmailScreen();
+            alertDenied();
             return;
         }
         window.location.replace('/dashboard/');
