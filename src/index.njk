@@ -6,16 +6,41 @@ title: Mindchord Console
    session and sends the visitor to the right place, so the bare URL works
    instead of 404ing. Gated pages still run their own requireSession().
 
-   Deliberately just a spinner: this page is only ever on screen for the length
-   of one localStorage read, so anything more substantial would flash and go. #}
+   Shows the desktop app's splash screen (splash_html() in its main.py): the
+   logo, turning as the loading indicator, then the name. Kept to that, since
+   it's only on screen until the next page arrives. #}
+<style>
+    .splash {
+        /* The gap leaves room for the logo's corners as it turns */
+        display: flex; align-items: center; gap: 14px;
+        font-family: 'TeX Gyre Pagella', Georgia, serif; font-size: 38px; line-height: 1;
+        color: #2C2825;
+        opacity: 0; transition: opacity 200ms ease-out;
+    }
+    .splash.shown { opacity: 1; }
+    .splash svg { height: 30px; width: auto; animation: splash-spin 2s linear infinite; }
+    @keyframes splash-spin { to { transform: rotate(360deg); } }
+</style>
 <main class="relative z-10 min-h-screen grid place-items-center px-6">
-    <svg class="animate-spin w-6 h-6 text-muted" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" role="status" aria-label="Loading">
-        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-        <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 0 1 8-8V0C5.373 0 0 5.373 0 12h4Z"></path>
-    </svg>
+    <div class="splash" role="status" aria-label="Loading">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 342 326" aria-hidden="true">
+            <rect x="8" y="0" width="326" height="326" rx="38" fill="#4A5E4D"/>
+            <path fill="none" stroke="#EAEAEA" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"
+                d="M 8 211 C 36 211 40 156.5 66 156.5 C 90 156.5 112 247 127 247 C 138 247 162 105 186 105 C 212 105 226 184 250 184 C 264 184 284 91 316 91 L 334 92"/>
+        </svg>
+        Mindchord
+    </div>
 </main>
 
 <script>
+    // Shown once the font is in, so the name doesn't change shape on screen —
+    // but a slow font doesn't hold up the logo for long.
+    (function () {
+        const show = () => document.querySelector('.splash').classList.add('shown');
+        document.fonts.load("38px 'TeX Gyre Pagella'").then(show, show);
+        setTimeout(show, 400);
+    })();
+
     // replace(), not assign() — the splash must not sit in history, or Back
     // from the destination bounces straight through it again.
     (async function () {
