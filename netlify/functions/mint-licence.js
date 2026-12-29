@@ -102,6 +102,19 @@ function isoUtc(d) {
     return d.toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
+// ── Band width ───────────────────────────────────────────────────────────
+// Whether the desktop app can measure a band. It refuses narrow low bands when
+// calibration starts, which would leave an offline client stuck until a new
+// licence is issued. Nothing below 1 Hz is measured, so that part doesn't count
+// towards the width. The tolerance absorbs float error (8.2 - 7.2 < 1).
+//
+// Duplicated in src/client.njk: that copy is UX, this one is the gate. Both
+// must match the app — see "Offline licences" in CLAUDE.md.
+function isMeasurableBand(lo, hi) {
+    const EPS = 1e-9;
+    return hi - Math.max(lo, 1) >= 1 - EPS || (lo >= 8 && hi - lo >= 0.5 - EPS);
+}
+
 // ── Protocol normalisation ───────────────────────────────────────────────
 // Mirrors the `assigned_sessions` columns the desktop app reads online, so the
 // app cannot tell an offline session from an online one. Anything invalid is a
@@ -125,6 +138,9 @@ function normaliseProtocol(row) {
         }
         if (lo <= 0 || hi <= lo || hi > MAX_BAND_HZ) {
             return { error: `“${row.name}” has a band outside 0–${MAX_BAND_HZ} Hz.` };
+        }
+        if (!isMeasurableBand(lo, hi)) {
+            return { error: `“${row.name}” has a band too narrow for the app to measure (${lo}–${hi} Hz). Bands starting below 8 Hz must be at least 1 Hz wide, not counting anything below 1 Hz. From 8 Hz up, 0.5 Hz is enough.` };
         }
         if (!DIRECTIONS.includes(direction)) {
             return { error: `“${row.name}” has a band with an unknown direction.` };

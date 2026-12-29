@@ -488,6 +488,18 @@ nav: clients
     // Most bands a protocol may carry. mint-licence.js enforces the same cap.
     const MAX_BANDS = 3;
 
+    // Whether the desktop app can measure a band. Narrow low bands take too
+    // long to recover from a blink, so the app refuses them when calibration
+    // starts. Nothing below 1 Hz is measured, so that part doesn't count
+    // towards the width. The tolerance absorbs float error (8.2 - 7.2 < 1).
+    //
+    // Duplicated in netlify/functions/mint-licence.js, and both must match the
+    // app — see "Offline licences" in CLAUDE.md.
+    function isMeasurableBand(lo, hi) {
+        const EPS = 1e-9;
+        return hi - Math.max(lo, 1) >= 1 - EPS || (lo >= 8 && hi - lo >= 0.5 - EPS);
+    }
+
     // Target reward rate, edited as a whole percentage and stored as a
     // fraction (70 → 0.7). Null in the database means the app's default,
     // which is DEFAULT_TARGET_PCT — the editor fills it in rather than leaving
@@ -1154,6 +1166,7 @@ nav: clients
                 if (+lo <= 0) return { error: 'Each band’s low frequency must be above 0 Hz.', step: STEP.BANDS };
                 if (+lo >= +hi) return { error: 'Each band’s low frequency must be below its high frequency.', step: STEP.BANDS };
                 if (+hi > MAX_BAND_HZ) return { error: `Each band’s high frequency must be ${MAX_BAND_HZ} Hz or below.`, step: STEP.BANDS };
+                if (!isMeasurableBand(+lo, +hi)) return { error: 'Bands starting below 8 Hz must be at least 1 Hz wide, not counting anything below 1 Hz. From 8 Hz up, 0.5 Hz is enough.', step: STEP.BANDS };
                 const band = { lo: +lo, hi: +hi, direction };
                 if (row.dataset.thresholdZ != null) band.threshold_z = +row.dataset.thresholdZ;
                 bands.push(band);
